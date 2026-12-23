@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { MAX_GUESSES, getDailyIndex, nextGameState, shouldShowHint } from '../src/game.ts';
+import { MAX_GUESSES, getDailyIndex, isFromDay, nextGameState, shouldShowHint } from '../src/game.ts';
 
 const read = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
 const dayAt = (offset: number) => new Date(2026, 11, 23 + offset);
@@ -21,6 +21,14 @@ test('the hint appears after five guesses and only when enabled', () => {
 
 test('everyone gets the same answer at any time of day', () => {
   assert.equal(getDailyIndex(new Date(2026, 11, 23, 0, 1), 49), getDailyIndex(new Date(2026, 11, 23, 23, 59), 49));
+});
+
+test('a saved game is only restored on the day it was played', () => {
+  const beforeMidnight = new Date(2026, 11, 23, 23, 59).toDateString();
+  const afterMidnight = new Date(2026, 11, 24, 0, 1).toDateString();
+  assert.equal(isFromDay({ date: beforeMidnight }, beforeMidnight), true);
+  assert.equal(isFromDay({ date: beforeMidnight }, afterMidnight), false);
+  assert.equal(isFromDay(null, afterMidnight), false);
 });
 
 test('daily answers never repeat back to back or follow list order', () => {

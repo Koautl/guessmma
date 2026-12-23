@@ -8,6 +8,11 @@ export function nextGameState(isCorrect: boolean, guessCount: number): GameState
   return guessCount >= MAX_GUESSES ? 'lost' : 'playing';
 }
 
+// `day` is a Date.toDateString() value in the player's time zone.
+export function isFromDay(saved: { date: string } | null, day: string): boolean {
+  return saved?.date === day;
+}
+
 export function shouldShowHint(hintEnabled: boolean, guessCount: number): boolean {
   return hintEnabled && guessCount >= HINT_AFTER;
 }

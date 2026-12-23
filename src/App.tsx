@@ -4,7 +4,7 @@ import fightersData from './assets/fighters.json';
 import { Search, Trophy, History, Info } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import clsx from 'clsx';
-import { MAX_GUESSES, HINT_AFTER, getDailyIndex, nextGameState, shouldShowHint } from './game';
+import { MAX_GUESSES, HINT_AFTER, getDailyIndex, isFromDay, nextGameState, shouldShowHint } from './game';
 import type { GameState } from './game';
 
 interface Fighter {
@@ -33,7 +33,7 @@ const allFighters = fightersData as Fighter[];
 // v2: daily answers changed order, so games saved under the old key no longer apply.
 const STORAGE_KEY = 'guessmma_state_v2';
 
-function readSavedGame(): SavedGame | null {
+function readSavedGame(day: string): SavedGame | null {
   if (typeof localStorage === 'undefined') return null;
 
   const saved = localStorage.getItem(STORAGE_KEY);
@@ -41,7 +41,7 @@ function readSavedGame(): SavedGame | null {
 
   try {
     const parsed = JSON.parse(saved) as SavedGame;
-    if (parsed.date === new Date().toDateString()) return parsed;
+    if (isFromDay(parsed, day)) return parsed;
   } catch {
     // Remove malformed local state below.
   }
@@ -104,11 +104,11 @@ function parseLosses(record: string): number | null {
   return parts.length >= 2 ? parseInt(parts[1]) : null;
 }
 
-const getDailyFighter = (fighters: Fighter[]) => {
+const getDailyFighter = (fighters: Fighter[], day: string) => {
   const priorityPool = fighters.filter(f => f.isPriority);
   const pool = priorityPool.length > 0 ? priorityPool : fighters.slice(0, 500);
   
-  return pool[getDailyIndex(new Date(), pool.length)];
+  return pool[getDailyIndex(new Date(day), pool.length)];
 };
 
 const StatWithArrow: React.FC<{
@@ -154,10 +154,10 @@ const StatWithArrow: React.FC<{
   );
 };
 
-const App: React.FC = () => {
-  const targetFighter = useMemo(() => getDailyFighter(allFighters), []);
+const Game: React.FC<{ day: string }> = ({ day }) => {
+  const targetFighter = useMemo(() => getDailyFighter(allFighters, day), [day]);
 
-  const [savedGame] = useState<SavedGame | null>(() => readSavedGame());
+  const [savedGame] = useState<SavedGame | null>(() => readSavedGame(day));
   const [query, setQuery] = useState('');
   const [guesses, setGuesses] = useState<Fighter[]>(() => savedGame?.guesses ?? []);
   const [gameState, setGameState] = useState<GameState>(() => savedGame?.state ?? 'playing');
@@ -173,14 +173,13 @@ const App: React.FC = () => {
   };
 
   useEffect(() => {
-    const today = new Date().toDateString();
     localStorage.setItem(STORAGE_KEY, JSON.stringify({
-      date: today,
+      date: day,
       guesses,
       state: gameState,
       hintEnabled
     }));
-  }, [guesses, gameState, hintEnabled]);
+  }, [day, guesses, gameState, hintEnabled]);
 
   const suggestions = useMemo(() => {
     if (query.length < 2) return [];
@@ -478,6 +477,23 @@ const App: React.FC = () => {
       </footer>
     </div>
   );
+};
+
+// Watches the calendar date and starts a fresh game when it changes, even if the tab stays open.
+const App: React.FC = () => {
+  const [day, setDay] = useState(() => new Date().toDateString());
+
+  useEffect(() => {
+    const checkDay = () => setDay(new Date().toDateString());
+    const timer = setInterval(checkDay, 1000);
+    document.addEventListener('visibilitychange', checkDay);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', checkDay);
+    };
+  }, []);
+
+  return <Game key={day} day={day} />;
 };
 
 export default App;

@@ -23,7 +23,7 @@ React 19, TypeScript, Vite and Framer Motion. The game is a static site with no 
 
 - **Daily fighter:** the player's calendar date picks a position in a seeded shuffle of 49 well-known fighters. Each one appears once before the list reshuffles, so answers aren't in a guessable order and don't repeat on consecutive days. See [`src/game.ts`](src/game.ts).
 - **Search:** covers 4,407 fighters scraped from UFC Stats.
-- **Saved games:** stored in `localStorage` with the date, and discarded when the day changes.
+- **Saved games:** stored in `localStorage` with the date, and cleared at midnight, even if the game is still open.
 
 ## Run it locally
 
