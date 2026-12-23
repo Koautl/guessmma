@@ -2,6 +2,7 @@ const fs = require('fs');
 const { getGender } = require('gender-detection-from-name');
 
 const dataPath = 'src/assets/fighters.json';
+const genderOverrides = JSON.parse(fs.readFileSync('data/genderOverrides.json', 'utf8'));
 const fighters = JSON.parse(fs.readFileSync(dataPath, 'utf8'));
 
 const stateToCountry = {
@@ -32,10 +33,10 @@ for (const f of fighters) {
     f.gender = guess === 'female' ? 'Female' : 'Male'; 
   }
   
-  // Specific known fixes
-  if (f.firstName === 'Valentina' || f.firstName === 'Amanda' || f.firstName === 'Zhang' || f.firstName === 'Rose') {
-    f.gender = 'Female';
-  }
+  // Names alone are unreliable, so checked corrections always win.
+  const fullName = `${f.firstName} ${f.lastName}`;
+  if (genderOverrides.Female.includes(fullName)) f.gender = 'Female';
+  if (genderOverrides.Male.includes(fullName)) f.gender = 'Male';
 
   // 2. Fix Country from fightsOutOf
   if (f.fightsOutOf) {
@@ -46,7 +47,7 @@ for (const f of fighters) {
     } else {
       f.country = lastPart;
     }
-  } else {
+  } else if (!f.country) { // Keep countries added by the other scripts
     f.country = 'N/A'; // Better than Unknown
   }
 }

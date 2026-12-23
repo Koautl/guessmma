@@ -4,6 +4,8 @@ import fightersData from './assets/fighters.json';
 import { Search, Trophy, History, Info } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import clsx from 'clsx';
+import { MAX_GUESSES, HINT_AFTER, getDailyIndex, nextGameState, shouldShowHint } from './game';
+import type { GameState } from './game';
 
 interface Fighter {
   firstName: string;
@@ -20,8 +22,6 @@ interface Fighter {
   isPriority?: boolean;
 }
 
-type GameState = 'playing' | 'won' | 'lost';
-
 interface SavedGame {
   date: string;
   guesses: Fighter[];
@@ -30,11 +30,13 @@ interface SavedGame {
 }
 
 const allFighters = fightersData as Fighter[];
+// v2: daily answers changed order, so games saved under the old key no longer apply.
+const STORAGE_KEY = 'guessmma_state_v2';
 
 function readSavedGame(): SavedGame | null {
   if (typeof localStorage === 'undefined') return null;
 
-  const saved = localStorage.getItem('guessmma_state');
+  const saved = localStorage.getItem(STORAGE_KEY);
   if (!saved) return null;
 
   try {
@@ -44,7 +46,7 @@ function readSavedGame(): SavedGame | null {
     // Remove malformed local state below.
   }
 
-  localStorage.removeItem('guessmma_state');
+  localStorage.removeItem(STORAGE_KEY);
   return null;
 }
 
@@ -106,10 +108,7 @@ const getDailyFighter = (fighters: Fighter[]) => {
   const priorityPool = fighters.filter(f => f.isPriority);
   const pool = priorityPool.length > 0 ? priorityPool : fighters.slice(0, 500);
   
-  const today = new Date();
-  const seed = today.getFullYear() * 10000 + (today.getMonth() + 1) * 100 + today.getDate();
-  const index = seed % pool.length;
-  return pool[index];
+  return pool[getDailyIndex(new Date(), pool.length)];
 };
 
 const StatWithArrow: React.FC<{
@@ -175,7 +174,7 @@ const App: React.FC = () => {
 
   useEffect(() => {
     const today = new Date().toDateString();
-    localStorage.setItem('guessmma_state', JSON.stringify({
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
       date: today,
       guesses,
       state: gameState,
@@ -199,11 +198,8 @@ const App: React.FC = () => {
     setQuery('');
     setShowSuggestions(false);
 
-    if (fighter.firstName === targetFighter.firstName && fighter.lastName === targetFighter.lastName) {
-      setGameState('won');
-    } else if (newGuesses.length >= 8) { // Increased max guesses since more categories
-      setGameState('lost');
-    }
+    const isCorrect = fighter.firstName === targetFighter.firstName && fighter.lastName === targetFighter.lastName;
+    setGameState(nextGameState(isCorrect, newGuesses.length));
   };
 
   const getFeedback = (fighter: Fighter, category: typeof CATEGORIES[number]) => {
@@ -242,11 +238,11 @@ const App: React.FC = () => {
   const handleCopyHistory = () => {
     let text = `GuessMMA - ${new Date().toLocaleDateString()}\n`;
     if (gameState === 'won') {
-      text += `Guessed in ${guesses.length}/10 tries!\n\n`;
+      text += `Guessed in ${guesses.length}/${MAX_GUESSES} tries!\n\n`;
     } else if (gameState === 'lost') {
-      text += `Failed to guess the fighter (X/10)\n\n`;
+      text += `Failed to guess the fighter (X/${MAX_GUESSES})\n\n`;
     } else {
-      text += `Current game: ${guesses.length}/10 tries\n\n`;
+      text += `Current game: ${guesses.length}/${MAX_GUESSES} tries\n\n`;
     }
 
     // Guesses are stored newest first, so we reverse them for chronological order
@@ -351,8 +347,8 @@ const App: React.FC = () => {
         {gameState === 'playing' ? (
           <div className="search-section">
             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px', fontSize: '14px', color: 'var(--grey-light)' }}>
-              <span>Guess {guesses.length + 1} of 10</span>
-              <span>{10 - guesses.length} Guesses Left</span>
+              <span>Guess {guesses.length + 1} of {MAX_GUESSES}</span>
+              <span>{MAX_GUESSES - guesses.length} Guesses Left</span>
             </div>
             <div className="search-wrapper">
               <Search className="search-icon" size={20} />
@@ -393,7 +389,7 @@ const App: React.FC = () => {
                 )}
               </AnimatePresence>
             </div>
-            {guesses.length >= 5 && (
+            {shouldShowHint(hintEnabled, guesses.length) && (
               <div className="hint-banner">
                 💡 <strong>Hint:</strong> The fighter fights out of <strong>{targetFighter.country && targetFighter.country !== 'N/A' ? targetFighter.country : 'an Unknown location'}</strong> and is a <strong>{getWeightClass(targetFighter.weight)}</strong>.
               </div>
@@ -414,8 +410,8 @@ const App: React.FC = () => {
           <div className="empty-state">
             <h3>Guess fighter to start game</h3>
             <p className="rules-text">
-              You have <strong>10 guesses</strong> to find the daily fighter.<br/>
-              After 5 incorrect guesses, you will receive a hint.
+              You have <strong>{MAX_GUESSES} guesses</strong> to find the daily fighter.<br/>
+              After {HINT_AFTER} incorrect guesses, you will receive a hint.
             </p>
             <label className="hint-toggle">
               <input 
